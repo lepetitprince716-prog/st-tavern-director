@@ -117,10 +117,24 @@ test("dual-sticky state resolution, swipe mirror, mutex First-Match-Wins LoRA, a
   const selOff = selectDynamicLoras({ charBlueprint: bp, rules, messageText: chat[1].mes, snapState: nextSnap, nsfwMode: "off", maxDynamic: 3 });
   assert.equal(selOff.extra_loras.length, 1);
 
-  const compiled = compileFinalPrompt({ charName: "Evelyn", charBlueprint: bp, snapState: nextSnap, loraSelection: selAuto, baseNegative: "lowres" });
+  const compiled = compileFinalPrompt({ charName: "Evelyn", charBlueprint: bp, snapState: nextSnap, loraSelection: selAuto, baseNegative: "lowres", defaultResMode: "st_override" });
+  assert.ok(compiled.positive.includes("nsfw, 1girl, solo"));
   assert.ok(compiled.positive.includes("evvoss"));
   assert.ok(!compiled.positive.includes("trench coat"));
-  assert.equal(compiled.resolution_mode, "preset");
+  assert.equal(compiled.resolution_mode, "st_override");
+
+  const sfwAnima = compileFinalPrompt({
+    charName: "Evelyn",
+    charBlueprint: bp,
+    snapState: { ...nextSnap, rating: "sfw", resolution_override: "preset" },
+    loraSelection: selOff,
+    basePrefix: "",
+    baseNegative: "lowres",
+    defaultResMode: "st_override",
+  });
+  assert.ok(!sfwAnima.positive.includes("nsfw"));
+  assert.ok(!sfwAnima.positive.includes("masterpiece"));
+  assert.equal(sfwAnima.resolution_mode, "preset");
 
   const bgCompiled = compileFinalPrompt({ charName: "Evelyn", charBlueprint: bp, snapState: { ...nextSnap, shot_type: "scene_bg" }, loraSelection: { extra_loras: [] } });
   assert.equal(bgCompiled.resolution_mode, "landscape");

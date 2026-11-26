@@ -18,12 +18,12 @@ const BRIDGE_TEMPLATE = {
 };
 const DEFAULT_SETTINGS = {
   lang: "auto", mode: "local", local_url: "http://127.0.0.1:8188/tavern", local_token: "", cloud_url: "", cloud_token: "",
-  sfw_preset: "00_Live_Canvas.preset", nsfw_preset: "", nsfw_lora_mode: "auto", max_dynamic_loras: 3,
-  auto_gen: false, director_profile_id: "", fallback_generate_raw: true,
+  sfw_preset: "00_Live_Canvas.preset", nsfw_preset: "", resolution_mode: "preset", nsfw_lora_mode: "auto", max_dynamic_loras: 3,
+  auto_gen: false, director_profile_id: "", fallback_generate_raw: true, base_prefix: "",
   base_negative: "lowres, worst quality, bad anatomy, bad hands, extra digits", blueprints: {}, lora_rules: [],
 };
 
-let loraCatalog = [], booted = false;
+let loraCatalog = [], presetCatalog = ["00_Live_Canvas.preset"], booted = false;
 const ctx = () => globalThis.SillyTavern.getContext();
 const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
@@ -106,7 +106,9 @@ export async function oneClickBindAndSync({ quiet = false } = {}) {
   sd.source = "comfy"; sd.comfy_url = endpoint; sd.comfy_workflow = BRIDGE_WORKFLOW_FILE;
   if (Array.isArray(models) && models.length && !s.sfw_preset) s.sfw_preset = models[0].value;
   ctx().saveSettingsDebounced();
-  refreshPresetSelects(Array.isArray(models) ? models.map((m) => m.value) : ["00_Live_Canvas.preset"]);
+  presetCatalog = Array.isArray(models) && models.length ? models.map((m) => m.value) : ["00_Live_Canvas.preset"];
+  refreshPresetSelects(presetCatalog);
+  syncAllVisibleStrips();
   updateStatusBadge(true, `${loraCatalog.length} LoRAs`);
   if (!quiet) globalThis.toastr?.success(`${tr().ok} (${loraCatalog.length} LoRAs)`);
   return { presets: models, loraCount: loraCatalog.length };
@@ -161,8 +163,9 @@ export async function generateForMessage(mesId, overrideSnap = null) {
   }
   const loraSel = selectDynamicLoras({ charBlueprint: bp, rules: s.lora_rules, messageText: mes.mes || "", snapState: snap, nsfwMode: s.nsfw_lora_mode, maxDynamic: Number(s.max_dynamic_loras || 3) });
   snap.matched_lora_ids = loraSel.extra_loras.map((l) => l.id || l.name);
-  const compiled = compileFinalPrompt({ charName: name, charBlueprint: bp, snapState: snap, loraSelection: loraSel, baseNegative: s.base_negative });
-  const chosenPreset = (snap.rating === "nsfw" && s.nsfw_preset) ? s.nsfw_preset : (s.sfw_preset || "00_Live_Canvas.preset");
+  const compiled = compileFinalPrompt({ charName: name, charBlueprint: bp, snapState: snap, loraSelection: loraSel, basePrefix: s.base_prefix, baseNegative: s.base_negative, defaultResMode: s.resolution_mode });
+  const chosenPreset = snap.preset_override || ((snap.rating === "nsfw" && s.nsfw_preset) ? s.nsfw_preset : (s.sfw_preset || "00_Live_Canvas.preset"));
+  snap.used_preset = chosenPreset;
   const charKey = await sha8Hex(avatar || name);
   const avatarB64 = bp.avatar_anchor && avatar ? await fetchImageAsBase64(`/characters/${encodeURIComponent(avatar)}`) : "";
   const reqBody = buildGenerateRequestBody(endpoint, {
@@ -237,13 +240,14 @@ export function syncDirectorStrip(mesId) {
   const outfitOpts = Object.keys(bp.outfits || { default: {} }).map((k) => `<option value="${esc(k)}" ${k === cSnap.outfit_key ? "selected" : ""}>${esc(k)}</option>`).join("");
   const stateOpts = ["intact", "disheveled", "half_undressed", "nude"].map((st) => `<option value="${st}" ${st === cSnap.outfit_state ? "selected" : ""}>${st}</option>`).join("");
   const lorasTxt = (snap.matched_lora_ids || []).length ? esc(snap.matched_lora_ids.join(", ")) : t.noLora;
+  const presetOpts = [`<option value="">${esc(t.followPanel)}</option>`, ...presetCatalog.map((p) => `<option value="${esc(p)}" ${p === (snap.preset_override || "") ? "selected" : ""}>${esc(p)}</option>`)].join("");
   strip.innerHTML = `<div class="td-strip-bar">
-    <div class="td-strip-meta"><span>👤 ${snap.shot_type === "scene_bg" ? t.sceneBg : esc(name)}</span><span>· 👔 ${esc(cSnap.outfit_key)}(${esc(cSnap.outfit_state)})</span><span>· 😊 ${esc(snap.expression || t.defExpr)}</span><span>· 🧩 ${lorasTxt}</span></div>
+    <div class="td-strip-meta"><span>👤 ${snap.shot_type === "scene_bg" ? t.sceneBg : esc(name)}</span><span>· 🎞️ ${esc(snap.used_preset || "auto")}</span><span>· 👔 ${esc(cSnap.outfit_key)}(${esc(cSnap.outfit_state)})</span><span>· 😊 ${esc(snap.expression || t.defExpr)}</span><span>· 🧩 ${lorasTxt}</span></div>
     <div class="td-strip-actions">
       <button type="button" class="td-btn-xs" data-td-act="reroll">${t.reroll}</button><button type="button" class="td-btn-xs" data-td-act="toggle-edit">${t.edit}</button>
       <button type="button" class="td-btn-xs" data-td-act="pin-ref">${t.pin}</button><button type="button" class="td-btn-xs" data-td-act="set-bg">${t.setBg}</button>
     </div></div>
-    <div class="td-strip-editor"><div class="td-row"><label>${t.outfitSt}</label><select class="text_pole td-ed-outfit">${outfitOpts}</select><select class="text_pole td-ed-state">${stateOpts}</select>
+    <div class="td-strip-editor"><div class="td-row"><label>${t.outfitSt}</label><select class="text_pole td-ed-preset">${presetOpts}</select><select class="text_pole td-ed-outfit">${outfitOpts}</select><select class="text_pole td-ed-state">${stateOpts}</select>
       <select class="text_pole td-ed-rating"><option value="sfw" ${snap.rating !== "nsfw" ? "selected" : ""}>SFW</option><option value="nsfw" ${snap.rating === "nsfw" ? "selected" : ""}>NSFW</option></select></div>
       <div class="td-row"><label>${t.exprAct}</label><input type="text" class="text_pole td-grow td-ed-expr" value="${esc(snap.expression)}" /><input type="text" class="text_pole td-grow td-ed-act" value="${esc(snap.action_scene)}" />
       <button type="button" class="td-btn-xs" data-td-act="apply-edit">${t.apply}</button></div></div>`;
@@ -327,7 +331,8 @@ function mountSettingsPanel() {
       <div class="td-row"><label>${t.localUrl}</label><input id="td_local_url" class="text_pole td-grow" value="${esc(s.local_url)}" /><input id="td_local_tok" class="text_pole" style="width:105px" placeholder="LAN Token" value="${esc(s.local_token)}" /></div>
       <div class="td-row"><label>${t.cloudUrl}</label><input id="td_cloud_url" class="text_pole td-grow" placeholder="https://worker.example.com" value="${esc(s.cloud_url)}" /><input id="td_cloud_tok" class="text_pole" style="width:105px" placeholder="Worker Token" value="${esc(s.cloud_token)}" /></div>
       <div class="td-row"><label>${t.presets}</label><select id="td_sfw_preset" class="text_pole td-grow"><option value="${esc(s.sfw_preset)}">${esc(s.sfw_preset)}</option></select><select id="td_nsfw_preset" class="text_pole td-grow"><option value="${esc(s.nsfw_preset)}">${esc(s.nsfw_preset || t.noSwitch)}</option></select></div>
-      <div class="td-row"><label>${t.subLlm}</label><select id="td_profile" class="text_pole td-grow">${profOpts}</select><select id="td_nsfw_mode" class="text_pole"><option value="auto" ${s.nsfw_lora_mode === "auto" ? "selected" : ""}>R18: Auto</option><option value="on" ${s.nsfw_lora_mode === "on" ? "selected" : ""}>R18: On</option><option value="off" ${s.nsfw_lora_mode === "off" ? "selected" : ""}>R18: Off</option></select><label style="min-width:auto"><input type="checkbox" id="td_auto_gen" ${s.auto_gen ? "checked" : ""}/>${t.autoGen}</label></div>
+      <div class="td-row"><label>${t.resLabel}</label><select id="td_res_mode" class="text_pole"><option value="preset" ${s.resolution_mode === "preset" ? "selected" : ""}>${t.resPreset}</option><option value="st_override" ${s.resolution_mode === "st_override" ? "selected" : ""}>${t.resSt}</option><option value="landscape" ${s.resolution_mode === "landscape" ? "selected" : ""}>${t.resLand}</option></select><input id="td_base_pre" class="text_pole td-grow" placeholder="${t.prePh}" value="${esc(s.base_prefix)}"/><input id="td_base_neg" class="text_pole td-grow" placeholder="${t.negPh}" value="${esc(s.base_negative)}"/></div>
+      <div class="td-row"><label>${t.subLlm}</label><select id="td_profile" class="text_pole td-grow">${profOpts}</select><select id="td_nsfw_mode" class="text_pole"><option value="auto" ${s.nsfw_lora_mode === "auto" ? "selected" : ""}>R18: Auto</option><option value="on" ${s.nsfw_lora_mode === "on" ? "selected" : ""}>R18: On</option><option value="off" ${s.nsfw_lora_mode === "off" ? "selected" : ""}>R18: Off</option></select><input id="td_max_loras" type="number" min="0" max="5" style="width:52px" class="text_pole" title="Max Dynamic LoRAs (0-5)" value="${s.max_dynamic_loras ?? 3}"/><label style="min-width:auto"><input type="checkbox" id="td_auto_gen" ${s.auto_gen ? "checked" : ""}/>${t.autoGen}</label></div>
       <div id="td_char_box" class="td-card-box"></div>
       <div class="td-lora-box"><div class="td-row"><strong>${t.pool}</strong><button type="button" class="td-btn-xs" id="td_add_rule">${t.addRule}</button><button type="button" class="td-btn-xs" id="td_export_json">${t.exp}</button><button type="button" class="td-btn-xs" id="td_import_json">${t.imp}</button><input type="file" id="td_import_file" accept=".json" style="display:none"/></div><div id="td_rules_list"></div></div>
     </div>`;
@@ -350,7 +355,7 @@ function mountSettingsPanel() {
   });
   const bind = (id, key, bool = false) => wrap.querySelector(id)?.addEventListener("change", (ev) => { s[key] = bool ? ev.target.checked : ev.target.value.trim(); ctx().saveSettingsDebounced(); });
   bind("#td_mode", "mode"); bind("#td_local_url", "local_url"); bind("#td_local_tok", "local_token"); bind("#td_cloud_url", "cloud_url"); bind("#td_cloud_tok", "cloud_token");
-  bind("#td_sfw_preset", "sfw_preset"); bind("#td_nsfw_preset", "nsfw_preset"); bind("#td_profile", "director_profile_id"); bind("#td_nsfw_mode", "nsfw_lora_mode"); bind("#td_auto_gen", "auto_gen", true);
+  bind("#td_sfw_preset", "sfw_preset"); bind("#td_nsfw_preset", "nsfw_preset"); bind("#td_res_mode", "resolution_mode"); bind("#td_base_pre", "base_prefix"); bind("#td_base_neg", "base_negative"); bind("#td_max_loras", "max_dynamic_loras"); bind("#td_profile", "director_profile_id"); bind("#td_nsfw_mode", "nsfw_lora_mode"); bind("#td_auto_gen", "auto_gen", true);
   renderCharacterForm(); renderLoraRules();
 }
 
@@ -375,6 +380,7 @@ function initExtension() {
     else if (act === "apply-edit") {
       const snap = structuredClone(mes.extra.tavern_director_state), { name } = currentCharInfo();
       (snap.chars ||= {})[name] = { outfit_key: strip.querySelector(".td-ed-outfit").value, outfit_state: strip.querySelector(".td-ed-state").value, partial_notes: snap.chars[name]?.partial_notes || "" };
+      snap.preset_override = strip.querySelector(".td-ed-preset").value;
       snap.rating = strip.querySelector(".td-ed-rating").value; snap.expression = strip.querySelector(".td-ed-expr").value.trim(); snap.action_scene = strip.querySelector(".td-ed-act").value.trim();
       generateForMessage(mesId, snap);
     }

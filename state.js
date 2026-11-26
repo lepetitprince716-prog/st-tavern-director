@@ -97,13 +97,14 @@ export function selectDynamicLoras({ charBlueprint: bp, rules = [], messageText 
   return { extra_loras: out, trigger_tags: triggers.filter(Boolean).join(", ") };
 }
 
-export function compileFinalPrompt({ charName, charBlueprint: bp, snapState, loraSelection, baseNegative = "" }) {
+export function compileFinalPrompt({ charName, charBlueprint: bp, snapState, loraSelection, basePrefix = "", baseNegative = "", defaultResMode = "preset" }) {
   if (snapState.shot_type === "scene_bg") {
-    return { positive: ["scenery, no humans, background art", snapState.location_lighting, snapState.action_scene].filter(Boolean).join(", "), negative: [baseNegative, "1girl, 1boy, person, character"].filter(Boolean).join(", "), resolution_mode: "landscape" };
+    return { positive: [basePrefix, "scenery, no humans, background art", snapState.location_lighting, snapState.action_scene].map((s) => String(s || "").trim()).filter(Boolean).join(", "), negative: [baseNegative, "1girl, 1boy, person, character"].filter(Boolean).join(", "), resolution_mode: "landscape" };
   }
   const cState = snapState.chars?.[charName] || { outfit_key: bp?.default_outfit, outfit_state: "intact", partial_notes: "" };
-  const pos = ["1girl, solo", loraSelection?.trigger_tags || "", bp?.identity_tags || charName, compileOutfitTags(bp, cState), snapState.expression, snapState.action_scene, snapState.location_lighting].map((s) => String(s || "").trim()).filter(Boolean).join(", ");
-  return { positive: pos, negative: [baseNegative, bp?.negative_locks || ""].map((s) => String(s || "").trim()).filter(Boolean).join(", "), resolution_mode: "preset" };
+  const ratingTag = snapState.rating === "nsfw" ? "nsfw" : "";
+  const pos = [basePrefix, ratingTag, "1girl, solo", loraSelection?.trigger_tags || "", bp?.identity_tags || charName, compileOutfitTags(bp, cState), snapState.expression, snapState.action_scene, snapState.location_lighting].map((s) => String(s || "").trim()).filter(Boolean).join(", ");
+  return { positive: pos, negative: [baseNegative, bp?.negative_locks || ""].map((s) => String(s || "").trim()).filter(Boolean).join(", "), resolution_mode: snapState.resolution_override || defaultResMode || "preset" };
 }
 
 export function mirrorSwipeExtra(mes) {
@@ -125,7 +126,9 @@ export const UI_I18N = {
   zh: {
     bind: "⚡ 一键接通插座 & 同步 LoRA", pending: "⚪ 待检测", ok: "🟢 已接通", off: "⚪ 未连接",
     localMode: "🖥️ 本地 ComfyUI", cloudMode: "☁️ 云端 civitai.red", localUrl: "本地地址", cloudUrl: "云端地址",
-    presets: "SFW / NSFW", noSwitch: "(不自动切换)", subLlm: "副模型/R18", autoProf: "(自动选副模型或回退主模型)",
+    presets: "日常 / 成人线", noSwitch: "(跟随日常线 / 不切换)", subLlm: "副模型/R18", autoProf: "(自动选副模型或回退主模型)",
+    resLabel: "尺寸 / 词头", resPreset: "沿用预设尺寸", resSt: "用酒馆面板尺寸", resLand: "强制横屏16:9",
+    prePh: "全局正向词头(Anima留空)", negPh: "全局通用负向词", followPanel: "(跟随面板路由)",
     autoGen: "自动画", bpTitle: "当前角色蓝图：", extract: "✨ 从角色卡/世界书一键建档",
     l1: "L1 本体锁", l1Ph: "发色/瞳色/年龄体态（永不被LLM改写）", neg: "负向防串色", nudeKeep: "裸体保留物",
     outfits: "L2 服装JSON", charLora: "角色 LoRA", searchPh: "搜索 LoRA（子目录 / 触发词）...",
@@ -137,7 +140,9 @@ export const UI_I18N = {
   en: {
     bind: "⚡ One-Click Bind & Sync LoRAs", pending: "⚪ Unchecked", ok: "🟢 Connected", off: "⚪ Disconnected",
     localMode: "🖥️ Local ComfyUI", cloudMode: "☁️ Cloud civitai.red", localUrl: "Local URL", cloudUrl: "Cloud URL",
-    presets: "SFW / NSFW", noSwitch: "(No auto-switch)", subLlm: "Director/R18", autoProf: "(Auto Profile or Main LLM)",
+    presets: "SFW / NSFW", noSwitch: "(Same as SFW / No switch)", subLlm: "Director/R18", autoProf: "(Auto Profile or Main LLM)",
+    resLabel: "Size / Tags", resPreset: "Preset Native Size", resSt: "ST Panel WxH", resLand: "Force 16:9",
+    prePh: "Global Pos Prefix (empty for Anima)", negPh: "Global Base Negative", followPanel: "(Follow Panel Route)",
     autoGen: "Auto-Gen", bpTitle: "Character Blueprint: ", extract: "✨ Extract from Card/Worldbook",
     l1: "L1 Identity", l1Ph: "Immutable hair/eye/age/body tags", neg: "Neg Locks", nudeKeep: "Keep Nude",
     outfits: "L2 Outfits", charLora: "Char LoRA", searchPh: "Search LoRA (folder / trigger)...",
