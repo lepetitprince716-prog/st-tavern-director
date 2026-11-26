@@ -126,7 +126,7 @@ export const UI_I18N = {
   zh: {
     bind: "⚡ 一键接通插座 & 同步 LoRA", pending: "⚪ 待检测", ok: "🟢 已接通", off: "⚪ 未连接",
     localMode: "🖥️ 本地 ComfyUI", cloudMode: "☁️ 云端 civitai.red", localUrl: "本地地址", cloudUrl: "云端地址",
-    presets: "日常 / 成人线", noSwitch: "(跟随日常线 / 不切换)", subLlm: "副模型/R18", autoProf: "(自动选副模型或回退主模型)",
+    presets: "日常 / 成人预设", noSwitch: "(跟随日常线 / 不切换)", modelOv: "底模权重覆盖", modelPh: "默认用预设自带底模 (可搜 ckpt / unet 覆盖)...", subLlm: "副模型/R18", autoProf: "(自动选副模型或回退主模型)",
     resLabel: "尺寸 / 词头", resPreset: "沿用预设尺寸", resSt: "用酒馆面板尺寸", resLand: "强制横屏16:9",
     prePh: "全局正向词头(Anima留空)", negPh: "全局通用负向词", followPanel: "(跟随面板路由)",
     autoGen: "自动画", bpTitle: "当前角色蓝图：", extract: "✨ 从角色卡/世界书一键建档",
@@ -140,7 +140,7 @@ export const UI_I18N = {
   en: {
     bind: "⚡ One-Click Bind & Sync LoRAs", pending: "⚪ Unchecked", ok: "🟢 Connected", off: "⚪ Disconnected",
     localMode: "🖥️ Local ComfyUI", cloudMode: "☁️ Cloud civitai.red", localUrl: "Local URL", cloudUrl: "Cloud URL",
-    presets: "SFW / NSFW", noSwitch: "(Same as SFW / No switch)", subLlm: "Director/R18", autoProf: "(Auto Profile or Main LLM)",
+    presets: "SFW / NSFW", noSwitch: "(Same as SFW / No switch)", modelOv: "Model Override", modelPh: "Preset default (search ckpt / unet to override)...", subLlm: "Director/R18", autoProf: "(Auto Profile or Main LLM)",
     resLabel: "Size / Tags", resPreset: "Preset Native Size", resSt: "ST Panel WxH", resLand: "Force 16:9",
     prePh: "Global Pos Prefix (empty for Anima)", negPh: "Global Base Negative", followPanel: "(Follow Panel Route)",
     autoGen: "Auto-Gen", bpTitle: "Character Blueprint: ", extract: "✨ Extract from Card/Worldbook",

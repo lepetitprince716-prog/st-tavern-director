@@ -12,18 +12,18 @@ const BRIDGE_TEMPLATE = {
     inputs: {
       prompt: "%prompt%", negative_prompt: "%negative_prompt%", preset: "%model%", seed: "%seed%",
       width: "%width%", height: "%height%", char_avatar: "%char_avatar%", user_avatar: "%user_avatar%",
-      char_key: "", extra_loras: [], prompt_mode: "append_after_prefix", resolution_mode: "preset",
+      char_key: "", extra_loras: [], model_override: "", prompt_mode: "append_after_prefix", resolution_mode: "preset",
     },
   },
 };
 const DEFAULT_SETTINGS = {
   lang: "auto", mode: "local", local_url: "http://127.0.0.1:8188/tavern", local_token: "", cloud_url: "", cloud_token: "",
-  sfw_preset: "00_Live_Canvas.preset", nsfw_preset: "", resolution_mode: "preset", nsfw_lora_mode: "auto", max_dynamic_loras: 3,
+  sfw_preset: "00_Live_Canvas.preset", nsfw_preset: "", sfw_model: "", nsfw_model: "", resolution_mode: "preset", nsfw_lora_mode: "auto", max_dynamic_loras: 3,
   auto_gen: false, director_profile_id: "", fallback_generate_raw: true, base_prefix: "",
   base_negative: "lowres, worst quality, bad anatomy, bad hands, extra digits", blueprints: {}, lora_rules: [],
 };
 
-let loraCatalog = [], presetCatalog = ["00_Live_Canvas.preset"], booted = false;
+let loraCatalog = [], modelCatalog = [], presetCatalog = ["00_Live_Canvas.preset"], booted = false;
 const ctx = () => globalThis.SillyTavern.getContext();
 const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
@@ -99,9 +99,13 @@ export async function oneClickBindAndSync({ quiet = false } = {}) {
   if (!endpoint) throw new Error("Missing socket endpoint URL");
   await apiPost("/api/sd/comfy/save-workflow", { file_name: BRIDGE_WORKFLOW_FILE, workflow: JSON.stringify(BRIDGE_TEMPLATE, null, 2) });
   await apiPost("/api/sd/comfy/ping", { url: endpoint });
-  const models = await apiPost("/api/sd/comfy/models", { url: endpoint });
-  const rawLoras = await apiPost("/api/sd/comfy/vaes", { url: `${endpoint.replace(/\/+$/, "")}/loras` });
+  const [models, rawLoras, rawModels] = await Promise.all([
+    apiPost("/api/sd/comfy/models", { url: endpoint }),
+    apiPost("/api/sd/comfy/vaes", { url: `${endpoint.replace(/\/+$/, "")}/loras` }),
+    apiPost("/api/sd/comfy/vaes", { url: `${endpoint.replace(/\/+$/, "")}/models` }).catch(() => []),
+  ]);
   loraCatalog = Array.isArray(rawLoras) ? rawLoras.map(parseLoraCatalogEntry) : [];
+  modelCatalog = Array.isArray(rawModels) ? rawModels.map(parseLoraCatalogEntry) : [];
   const sd = (ctx().extensionSettings.sd ||= {});
   sd.source = "comfy"; sd.comfy_url = endpoint; sd.comfy_workflow = BRIDGE_WORKFLOW_FILE;
   if (Array.isArray(models) && models.length && !s.sfw_preset) s.sfw_preset = models[0].value;
@@ -109,9 +113,10 @@ export async function oneClickBindAndSync({ quiet = false } = {}) {
   presetCatalog = Array.isArray(models) && models.length ? models.map((m) => m.value) : ["00_Live_Canvas.preset"];
   refreshPresetSelects(presetCatalog);
   syncAllVisibleStrips();
-  updateStatusBadge(true, `${loraCatalog.length} LoRAs`);
-  if (!quiet) globalThis.toastr?.success(`${tr().ok} (${loraCatalog.length} LoRAs)`);
-  return { presets: models, loraCount: loraCatalog.length };
+  const detail = `${presetCatalog.length}P · ${modelCatalog.length}M · ${loraCatalog.length}L`;
+  updateStatusBadge(true, detail);
+  if (!quiet) globalThis.toastr?.success(`${tr().ok} (${detail})`);
+  return { presets: models, modelCount: modelCatalog.length, loraCount: loraCatalog.length };
 }
 
 async function autoExtractBlueprint() {
@@ -164,12 +169,14 @@ export async function generateForMessage(mesId, overrideSnap = null) {
   const loraSel = selectDynamicLoras({ charBlueprint: bp, rules: s.lora_rules, messageText: mes.mes || "", snapState: snap, nsfwMode: s.nsfw_lora_mode, maxDynamic: Number(s.max_dynamic_loras || 3) });
   snap.matched_lora_ids = loraSel.extra_loras.map((l) => l.id || l.name);
   const compiled = compileFinalPrompt({ charName: name, charBlueprint: bp, snapState: snap, loraSelection: loraSel, basePrefix: s.base_prefix, baseNegative: s.base_negative, defaultResMode: s.resolution_mode });
-  const chosenPreset = snap.preset_override || ((snap.rating === "nsfw" && s.nsfw_preset) ? s.nsfw_preset : (s.sfw_preset || "00_Live_Canvas.preset"));
-  snap.used_preset = chosenPreset;
+  const useNsfwRoute = snap.rating === "nsfw" && Boolean(s.nsfw_preset);
+  const chosenPreset = snap.preset_override || (useNsfwRoute ? s.nsfw_preset : (s.sfw_preset || "00_Live_Canvas.preset"));
+  const chosenModel = snap.preset_override ? (snap.model_override || "") : (snap.model_override ?? ((snap.rating === "nsfw" && s.nsfw_model) ? s.nsfw_model : (s.sfw_model || "")));
+  snap.used_preset = chosenModel ? `${chosenPreset} [${chosenModel.replace(/^(ckpt|unet):/, "").split(/[\\/]/).pop()}]` : chosenPreset;
   const charKey = await sha8Hex(avatar || name);
   const avatarB64 = bp.avatar_anchor && avatar ? await fetchImageAsBase64(`/characters/${encodeURIComponent(avatar)}`) : "";
   const reqBody = buildGenerateRequestBody(endpoint, {
-    prompt: compiled.positive, negative_prompt: compiled.negative, preset: chosenPreset,
+    prompt: compiled.positive, negative_prompt: compiled.negative, preset: chosenPreset, model_override: chosenModel,
     seed: Math.floor(Math.random() * 2147483647), width: c.extensionSettings?.sd?.width || 832, height: c.extensionSettings?.sd?.height || 1216,
     char_avatar: avatarB64, user_avatar: "", char_key: charKey, extra_loras: loraSel.extra_loras, prompt_mode: "append_after_prefix", resolution_mode: compiled.resolution_mode,
   });
@@ -331,6 +338,7 @@ function mountSettingsPanel() {
       <div class="td-row"><label>${t.localUrl}</label><input id="td_local_url" class="text_pole td-grow" value="${esc(s.local_url)}" /><input id="td_local_tok" class="text_pole" style="width:105px" placeholder="LAN Token" value="${esc(s.local_token)}" /></div>
       <div class="td-row"><label>${t.cloudUrl}</label><input id="td_cloud_url" class="text_pole td-grow" placeholder="https://worker.example.com" value="${esc(s.cloud_url)}" /><input id="td_cloud_tok" class="text_pole" style="width:105px" placeholder="Worker Token" value="${esc(s.cloud_token)}" /></div>
       <div class="td-row"><label>${t.presets}</label><select id="td_sfw_preset" class="text_pole td-grow"><option value="${esc(s.sfw_preset)}">${esc(s.sfw_preset)}</option></select><select id="td_nsfw_preset" class="text_pole td-grow"><option value="${esc(s.nsfw_preset)}">${esc(s.nsfw_preset || t.noSwitch)}</option></select></div>
+      <div class="td-row"><label>${t.modelOv}</label><div id="td_sfw_model_combo" class="td-grow"></div><div id="td_nsfw_model_combo" class="td-grow"></div></div>
       <div class="td-row"><label>${t.resLabel}</label><select id="td_res_mode" class="text_pole"><option value="preset" ${s.resolution_mode === "preset" ? "selected" : ""}>${t.resPreset}</option><option value="st_override" ${s.resolution_mode === "st_override" ? "selected" : ""}>${t.resSt}</option><option value="landscape" ${s.resolution_mode === "landscape" ? "selected" : ""}>${t.resLand}</option></select><input id="td_base_pre" class="text_pole td-grow" placeholder="${t.prePh}" value="${esc(s.base_prefix)}"/><input id="td_base_neg" class="text_pole td-grow" placeholder="${t.negPh}" value="${esc(s.base_negative)}"/></div>
       <div class="td-row"><label>${t.subLlm}</label><select id="td_profile" class="text_pole td-grow">${profOpts}</select><select id="td_nsfw_mode" class="text_pole"><option value="auto" ${s.nsfw_lora_mode === "auto" ? "selected" : ""}>R18: Auto</option><option value="on" ${s.nsfw_lora_mode === "on" ? "selected" : ""}>R18: On</option><option value="off" ${s.nsfw_lora_mode === "off" ? "selected" : ""}>R18: Off</option></select><input id="td_max_loras" type="number" min="0" max="5" style="width:52px" class="text_pole" title="Max Dynamic LoRAs (0-5)" value="${s.max_dynamic_loras ?? 3}"/><label style="min-width:auto"><input type="checkbox" id="td_auto_gen" ${s.auto_gen ? "checked" : ""}/>${t.autoGen}</label></div>
       <div id="td_char_box" class="td-card-box"></div>
@@ -356,6 +364,9 @@ function mountSettingsPanel() {
   const bind = (id, key, bool = false) => wrap.querySelector(id)?.addEventListener("change", (ev) => { s[key] = bool ? ev.target.checked : ev.target.value.trim(); ctx().saveSettingsDebounced(); });
   bind("#td_mode", "mode"); bind("#td_local_url", "local_url"); bind("#td_local_tok", "local_token"); bind("#td_cloud_url", "cloud_url"); bind("#td_cloud_tok", "cloud_token");
   bind("#td_sfw_preset", "sfw_preset"); bind("#td_nsfw_preset", "nsfw_preset"); bind("#td_res_mode", "resolution_mode"); bind("#td_base_pre", "base_prefix"); bind("#td_base_neg", "base_negative"); bind("#td_max_loras", "max_dynamic_loras"); bind("#td_profile", "director_profile_id"); bind("#td_nsfw_mode", "nsfw_lora_mode"); bind("#td_auto_gen", "auto_gen", true);
+  const fmtMod = (m) => !m.rawName ? "" : (m.triggers === "ckpt" || m.triggers === "unet" ? `${m.triggers}:${m.rawName}` : m.rawName);
+  mountLoraCombobox(wrap.querySelector("#td_sfw_model_combo"), () => modelCatalog, s.sfw_model || "", (m) => { s.sfw_model = fmtMod(m); ctx().saveSettingsDebounced(); }, t.modelPh);
+  mountLoraCombobox(wrap.querySelector("#td_nsfw_model_combo"), () => modelCatalog, s.nsfw_model || "", (m) => { s.nsfw_model = fmtMod(m); ctx().saveSettingsDebounced(); }, t.modelPh);
   renderCharacterForm(); renderLoraRules();
 }
 

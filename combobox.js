@@ -6,7 +6,7 @@ export function parseLoraCatalogEntry(rawEntry) {
 }
 
 export function filterLoraCatalog(entries, query, limit = 50) {
-  const tokens = String(query || "").replace(/\\/g, "/").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const tokens = String(query || "").replace(/^(ckpt|unet):/i, "$1 ").replace(/\\/g, "/").toLowerCase().trim().split(/\s+/).filter(Boolean);
   const out = [];
   for (const item of entries) {
     if (tokens.every((t) => item.searchKey.includes(t)) && out.push(item) >= limit) break;

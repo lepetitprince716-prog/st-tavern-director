@@ -11,7 +11,7 @@
 - **👔 地点+服装双粘性锁定 & 四态确定性脱衣**：跨楼层自动锁定光影场景与衣着状态（`intact` 常服 → `disheveled` 凌乱 → `half_undressed` 半脱 → `nude` 全裸），半脱/全裸由代码确定性剔除外套词，彻底消灭 LLM 写出 `"coat removed"` 反而把外套画出来的通病；插图与状态自动镜像同步至 `swipe_info`，左右切 Swipe 绝不丢图。
 - **🧩 互斥动态 LoRA 池 & 100% 自由可配预设路由**：
   - 支持同组首命中胜出（First-Match-Wins）的概念/姿势/R18 LoRA 关键词触发与最大挂载数（`0–5`）调节。
-  - **模型路线完全自由选择**：日常线与成人线可任意搭配（例如日常 `Anima Fast 8Step` + 成人 `Anima Harem16 HD` 全程纯 Anima、或设 `(跟随日常线 / 不切换)` 全程固定同一模型、或切 `WAI Illustrious` / `00_Live_Canvas`），也可在单条消息里单独指定某张图用的预设。
+  - **全架构预设 + 底模权重直接覆盖**：日常线与成人线可任意搭配全家族预设（Anima 快慢线、SDXL Illustrious / NoobAI `eps` & `v-pred` / Pony、MOSS-Image、Krea-2、Qwen-Image 2.1、Flux 或 `00_Live_Canvas`），单条消息可独立换预设，且面板内置 **Checkpoint / UNET 实时搜索覆盖框**——往 ComfyUI 新拷任何同架构底模无需再建 `.json`，直接在酒馆点选即用！
   - **尺寸策略与全局词头可控**：支持「沿用预设尺寸 / 用酒馆面板尺寸 / 强制横屏 16:9」切换，全局正向词头默认留空（原生适配 Anima 禁质量词规范，Illustrious 等模型可通过预设同名 `.prefix.txt` 自动按需挂载质量词），全局负向词可自由增删。
 - **🎬 插图下挂「导演小条（Director Strip）」1 秒闭环**（自带 `🎞️ 实际所用预设` 徽标）：
   - `🔄 重画`：保持当前状态换随机种子重刷；

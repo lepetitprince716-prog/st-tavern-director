@@ -159,4 +159,11 @@ test("801+ LoRA catalog combobox normalizes Windows backslashes and caps top 50 
   const exact = filterLoraCatalog(entries, "anima/sub_805 trig_805", 50);
   assert.equal(exact.length, 1);
   assert.equal(exact[0].rawName, "Anima\\sub_805\\style_805.safetensors");
+
+  const models = [
+    parseLoraCatalogEntry("Illustrious\\anime\\hassaku.safetensors|ckpt"),
+    parseLoraCatalogEntry("Anima\\anime\\anima_aestheticV11.safetensors|unet"),
+  ];
+  assert.equal(filterLoraCatalog(models, "ckpt:Illustrious\\anime\\hassaku", 10).length, 1);
+  assert.equal(filterLoraCatalog(models, "unet aesthetic", 10)[0].rawName, "Anima\\anime\\anima_aestheticV11.safetensors");
 });
