@@ -1,0 +1,23 @@
+.tavern-director-panel { display: flex; flex-direction: column; gap: 8px; padding: 6px 2px; font-size: 0.9em; }
+.tavern-director-panel .menu_button, .td-btn-xs { width: auto !important; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.td-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.td-row > label { min-width: 84px; opacity: 0.88; font-weight: 600; }
+.td-grow { flex: 1 1 160px; }
+.td-card-box, .td-lora-box { border: 1px solid var(--SmartThemeBorderColor, rgba(255,255,255,0.18)); border-radius: 6px; padding: 8px; background: rgba(0,0,0,0.18); display: flex; flex-direction: column; gap: 6px; }
+.td-badge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 0.8em; background: rgba(120,170,255,0.18); border: 1px solid rgba(120,170,255,0.35); }
+.td-badge.ok { background: rgba(80,200,120,0.2); border-color: rgba(80,200,120,0.45); }
+.td-combobox { position: relative; flex: 1 1 200px; }
+.td-combobox input { width: 100%; box-sizing: border-box; }
+.td-combo-list { position: absolute; z-index: 9999; top: 100%; left: 0; right: 0; max-height: 220px; overflow-y: auto; background: var(--SmartThemeBlurTintColor, #1b1c22); border: 1px solid var(--SmartThemeBorderColor, #444); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.55); display: none; }
+.td-combo-list.open { display: block; }
+.td-combo-item { padding: 5px 8px; cursor: pointer; font-size: 0.85em; border-bottom: 1px solid rgba(255,255,255,0.06); word-break: break-all; }
+.td-combo-item:hover { background: rgba(120,170,255,0.22); }
+.td-combo-trig { display: block; font-size: 0.78em; opacity: 0.7; }
+.tavern-director-strip { margin-top: 6px; padding: 5px 8px; border-radius: 6px; background: rgba(18,20,28,0.72); border: 1px solid rgba(255,255,255,0.14); font-size: 0.82em; display: flex; flex-direction: column; gap: 5px; }
+.td-strip-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.td-strip-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; opacity: 0.92; }
+.td-strip-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.td-btn-xs { cursor: pointer; padding: 2px 7px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.07); color: inherit; font-size: 0.92em; }
+.td-btn-xs:hover { background: rgba(120,170,255,0.25); }
+.td-strip-editor { display: none; padding-top: 5px; border-top: 1px dashed rgba(255,255,255,0.15); gap: 5px; flex-direction: column; }
+.td-strip-editor.open { display: flex; }

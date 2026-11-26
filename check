@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+
+node --check index.js
+node --check state.js
+node --check combobox.js
+node --test tests/state.test.mjs

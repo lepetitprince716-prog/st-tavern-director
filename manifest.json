@@ -1,0 +1,11 @@
+{
+  "display_name": "Tavern Director (ComfyUI Socket)",
+  "loading_order": 55,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "kefallrain",
+  "version": "1.0.0",
+  "homePage": "https://github.com/lepetitprince716-prog/st-tavern-director"
+}
