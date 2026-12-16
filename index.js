@@ -181,8 +181,9 @@ export async function generateForMessage(mesId, overrideSnap = null) {
     char_avatar: avatarB64, user_avatar: "", char_key: charKey, extra_loras: loraSel.extra_loras, prompt_mode: "append_after_prefix", resolution_mode: compiled.resolution_mode,
   });
 
-  const genBtn = document.querySelector(`.mes[mesid="${mesId}"] .tavern_director_gen`);
-  genBtn?.classList.add("fa-spin");
+  const genBtn = document.querySelector(`.mes[mesid="${mesId}"] .tavern_director_gen`), stripEl = document.querySelector(`.mes[mesid="${mesId}"] .tavern-director-strip`);
+  genBtn?.classList.add("fa-spin"); genBtn?.setAttribute("aria-busy", "true"); stripEl?.setAttribute("aria-busy", "true");
+  announceStatus(tr().genStart);
   try {
     const genRes = await fetch("/api/sd/comfy/generate", { method: "POST", headers: c.getRequestHeaders(), body: reqBody });
     if (!genRes.ok) throw new Error(await genRes.text());
@@ -199,12 +200,18 @@ export async function generateForMessage(mesId, overrideSnap = null) {
     const mesEl = globalThis.jQuery?.(`.mes[mesid="${mesId}"]`);
     if (mesEl?.length) c.appendMediaToMessage(mes, mesEl);
     syncDirectorStrip(mesId);
+    announceStatus(tr().genDone);
     await c.saveChat();
     if (snap.shot_type === "scene_bg") await setAsChatBackground(saved.path);
   } catch (err) {
     console.error("[TavernDirector]", err);
+    announceStatus(`${tr().genFail}: ${err.message || err}`);
     globalThis.toastr?.error(String(err.message || err), "TavernDirector");
-  } finally { genBtn?.classList.remove("fa-spin"); }
+  } finally {
+    genBtn?.classList.remove("fa-spin"); genBtn?.setAttribute("aria-busy", "false");
+    stripEl?.setAttribute("aria-busy", "false");
+    document.querySelector(`.mes[mesid="${mesId}"] .tavern-director-strip`)?.setAttribute("aria-busy", "false");
+  }
 }
 
 async function pinMessageMediaAsRef(mesId) {
@@ -251,12 +258,12 @@ export function syncDirectorStrip(mesId) {
   strip.innerHTML = `<div class="td-strip-bar">
     <div class="td-strip-meta"><span>👤 ${snap.shot_type === "scene_bg" ? t.sceneBg : esc(name)}</span><span>· 🎞️ ${esc(snap.used_preset || "auto")}</span><span>· 👔 ${esc(cSnap.outfit_key)}(${esc(cSnap.outfit_state)})</span><span>· 😊 ${esc(snap.expression || t.defExpr)}</span><span>· 🧩 ${lorasTxt}</span></div>
     <div class="td-strip-actions">
-      <button type="button" class="td-btn-xs" data-td-act="reroll">${t.reroll}</button><button type="button" class="td-btn-xs" data-td-act="toggle-edit">${t.edit}</button>
+      <button type="button" class="td-btn-xs" data-td-act="reroll">${t.reroll}</button><button type="button" class="td-btn-xs" data-td-act="toggle-edit" aria-expanded="false">${t.edit}</button>
       <button type="button" class="td-btn-xs" data-td-act="pin-ref">${t.pin}</button><button type="button" class="td-btn-xs" data-td-act="set-bg">${t.setBg}</button>
     </div></div>
-    <div class="td-strip-editor"><div class="td-row"><label>${t.outfitSt}</label><select class="text_pole td-ed-preset">${presetOpts}</select><select class="text_pole td-ed-outfit">${outfitOpts}</select><select class="text_pole td-ed-state">${stateOpts}</select>
-      <select class="text_pole td-ed-rating"><option value="sfw" ${snap.rating !== "nsfw" ? "selected" : ""}>SFW</option><option value="nsfw" ${snap.rating === "nsfw" ? "selected" : ""}>NSFW</option></select></div>
-      <div class="td-row"><label>${t.exprAct}</label><input type="text" class="text_pole td-grow td-ed-expr" value="${esc(snap.expression)}" /><input type="text" class="text_pole td-grow td-ed-act" value="${esc(snap.action_scene)}" />
+    <div class="td-strip-editor"><div class="td-row"><label>${t.outfitSt}</label><select class="text_pole td-ed-preset" aria-label="${t.edPreset}">${presetOpts}</select><select class="text_pole td-ed-outfit" aria-label="${t.edOutfit}">${outfitOpts}</select><select class="text_pole td-ed-state" aria-label="${t.edState}">${stateOpts}</select>
+      <select class="text_pole td-ed-rating" aria-label="${t.edRating}"><option value="sfw" ${snap.rating !== "nsfw" ? "selected" : ""}>SFW</option><option value="nsfw" ${snap.rating === "nsfw" ? "selected" : ""}>NSFW</option></select></div>
+      <div class="td-row"><label>${t.exprAct}</label><input type="text" class="text_pole td-grow td-ed-expr" aria-label="${t.edExpr}" value="${esc(snap.expression)}" /><input type="text" class="text_pole td-grow td-ed-act" aria-label="${t.edAct}" value="${esc(snap.action_scene)}" />
       <button type="button" class="td-btn-xs" data-td-act="apply-edit">${t.apply}</button></div></div>`;
 }
 
@@ -265,6 +272,11 @@ const injectMessageButtons = () => document.querySelectorAll("#message_template 
   if (!b.querySelector(".tavern_director_gen")) b.insertAdjacentHTML("afterbegin", `<div title="${esc(tr().genTip)}" class="mes_button tavern_director_gen fa-solid fa-wand-magic-sparkles interactable"></div>`);
 });
 const updateStatusBadge = (ok, detail = "") => { const el = document.getElementById("td_status_badge"); if (el) { el.textContent = ok ? `${tr().ok} (${detail})` : tr().off; el.classList.toggle("ok", Boolean(ok)); } };
+function announceStatus(msg) {
+  let el = document.getElementById("td_live_status");
+  if (!el) { el = document.createElement("div"); el.id = "td_live_status"; el.className = "td-sr-only"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); el.setAttribute("aria-atomic", "true"); (document.getElementById("chat") || document.body)?.appendChild?.(el); }
+  el.textContent = String(msg || "");
+}
 
 function refreshPresetSelects(list) {
   const t = tr();
@@ -284,18 +296,22 @@ function renderLoraRules() {
   rules.forEach((r, idx) => {
     const row = document.createElement("div");
     row.className = "td-row";
-    row.innerHTML = `<input type="checkbox" class="td-r-on" ${r.enabled !== false ? "checked" : ""}/><div class="td-r-combo"></div>
-      <input class="text_pole td-r-kw" style="width:105px" placeholder="${t.kwPh}" value="${esc(r.keywords)}"/><input class="text_pole td-r-mx" style="width:68px" placeholder="${t.mxPh}" value="${esc(r.mutex_group)}"/>
-      <input class="text_pole td-r-air" style="width:92px" placeholder="Civitai AIR" value="${esc(r.civitai_air)}"/><label style="min-width:auto"><input type="checkbox" class="td-r-nsfw" ${r.nsfw ? "checked" : ""}/>R18</label>
-      <button type="button" class="td-btn-xs td-r-del">✕</button>`;
+    row.innerHTML = `<label class="td-check-target"><input type="checkbox" class="td-r-on" aria-label="${t.ruleOn}" ${r.enabled !== false ? "checked" : ""}/></label><div class="td-r-combo"></div>
+      <input class="text_pole td-r-kw" style="width:105px" aria-label="${t.kwPh}" placeholder="${t.kwPh}" value="${esc(r.keywords)}"/><input class="text_pole td-r-mx" style="width:68px" aria-label="${t.mxPh}" placeholder="${t.mxPh}" value="${esc(r.mutex_group)}"/>
+      <input class="text_pole td-r-air" style="width:92px" aria-label="Civitai AIR" placeholder="Civitai AIR" value="${esc(r.civitai_air)}"/><label style="min-width:auto"><input type="checkbox" class="td-r-nsfw" ${r.nsfw ? "checked" : ""}/>R18</label>
+      <button type="button" class="td-btn-xs td-r-del" aria-label="${t.del}">✕</button>`;
     host.appendChild(row);
-    mountLoraCombobox(row.querySelector(".td-r-combo"), () => loraCatalog, r.name || "", (m) => { r.name = m.rawName; if (m.triggers && !r.triggers) r.triggers = m.triggers; ctx().saveSettingsDebounced(); }, t.searchPh);
+    mountLoraCombobox(row.querySelector(".td-r-combo"), () => loraCatalog, r.name || "", (m) => { r.name = m.rawName; if (m.triggers && !r.triggers) r.triggers = m.triggers; ctx().saveSettingsDebounced(); }, t.searchPh, t.ruleLora);
     row.querySelector(".td-r-on").addEventListener("change", (e) => { r.enabled = e.target.checked; ctx().saveSettingsDebounced(); });
     row.querySelector(".td-r-kw").addEventListener("change", (e) => { r.keywords = e.target.value.trim(); ctx().saveSettingsDebounced(); });
     row.querySelector(".td-r-mx").addEventListener("change", (e) => { r.mutex_group = e.target.value.trim(); ctx().saveSettingsDebounced(); });
     row.querySelector(".td-r-air").addEventListener("change", (e) => { r.civitai_air = e.target.value.trim(); ctx().saveSettingsDebounced(); });
     row.querySelector(".td-r-nsfw").addEventListener("change", (e) => { r.nsfw = e.target.checked; ctx().saveSettingsDebounced(); });
-    row.querySelector(".td-r-del").addEventListener("click", () => { rules.splice(idx, 1); ctx().saveSettingsDebounced(); renderLoraRules(); });
+    row.querySelector(".td-r-del").addEventListener("click", () => {
+      rules.splice(idx, 1); ctx().saveSettingsDebounced(); renderLoraRules();
+      const dels = host.querySelectorAll(".td-r-del");
+      (dels[Math.min(idx, rules.length - 1)] || document.getElementById("td_add_rule"))?.focus?.({ preventScroll: true });
+    });
   });
 }
 
@@ -305,24 +321,35 @@ function renderCharacterForm() {
   const { name } = currentCharInfo(), bp = ensureBlueprint(name), t = tr();
   box.innerHTML = `<div class="td-row"><strong>${t.bpTitle}${esc(name)}</strong><button type="button" class="menu_button" id="td_btn_extract">${t.extract}</button></div>
     ${bp.avatar_note ? `<div class="td-badge">⚠️ ${esc(bp.avatar_note)}</div>` : ""}
-    <div class="td-row"><label>${t.l1}</label><input id="td_bp_id" class="text_pole td-grow" value="${esc(bp.identity_tags)}" placeholder="${t.l1Ph}" /></div>
-    <div class="td-row"><label>${t.neg}</label><input id="td_bp_neg" class="text_pole td-grow" value="${esc(bp.negative_locks)}" /></div>
-    <div class="td-row"><label>${t.nudeKeep}</label><input id="td_bp_nude" class="text_pole td-grow" value="${esc(bp.keep_when_nude)}" /></div>
-    <div class="td-row"><label>${t.outfits}</label><textarea id="td_bp_outfits" class="text_pole td-grow" rows="2">${esc(JSON.stringify(bp.outfits))}</textarea></div>
-    <div class="td-row"><label>${t.charLora}</label><div id="td_char_lora_combo"></div><input id="td_bp_air" class="text_pole" style="width:92px" placeholder="Cloud AIR" value="${esc(bp.char_lora?.civitai_air)}"/><input id="td_bp_lora_w" type="number" step="0.05" style="width:62px" class="text_pole" value="${bp.char_lora?.strength ?? 0.8}" /></div>`;
-  mountLoraCombobox(box.querySelector("#td_char_lora_combo"), () => loraCatalog, bp.char_lora?.name || "", (m) => { bp.char_lora.name = m.rawName; if (m.triggers) bp.char_lora.triggers = m.triggers; ctx().saveSettingsDebounced(); }, t.searchPh);
+    <div class="td-row"><label for="td_bp_id">${t.l1}</label><input id="td_bp_id" class="text_pole td-grow" value="${esc(bp.identity_tags)}" placeholder="${t.l1Ph}" /></div>
+    <div class="td-row"><label for="td_bp_neg">${t.neg}</label><input id="td_bp_neg" class="text_pole td-grow" value="${esc(bp.negative_locks)}" /></div>
+    <div class="td-row"><label for="td_bp_nude">${t.nudeKeep}</label><input id="td_bp_nude" class="text_pole td-grow" value="${esc(bp.keep_when_nude)}" /></div>
+    <div class="td-row"><label for="td_bp_outfits">${t.outfits}</label><textarea id="td_bp_outfits" class="text_pole td-grow" rows="2">${esc(JSON.stringify(bp.outfits))}</textarea></div>
+    <div id="td_bp_outfits_err" class="td-field-err" role="alert"></div>
+    <div class="td-row"><label>${t.charLora}</label><div id="td_char_lora_combo"></div><input id="td_bp_air" class="text_pole" style="width:92px" aria-label="Cloud AIR" placeholder="Cloud AIR" value="${esc(bp.char_lora?.civitai_air)}"/><input id="td_bp_lora_w" type="number" step="0.05" style="width:62px" class="text_pole" aria-label="${t.strength}" value="${Number(bp.char_lora?.strength ?? 0.8)}" /></div>`;
+  mountLoraCombobox(box.querySelector("#td_char_lora_combo"), () => loraCatalog, bp.char_lora?.name || "", (m) => { bp.char_lora.name = m.rawName; if (m.triggers) bp.char_lora.triggers = m.triggers; ctx().saveSettingsDebounced(); }, t.searchPh, t.charLora);
   box.querySelector("#td_btn_extract")?.addEventListener("click", () => autoExtractBlueprint());
   const saveBp = () => {
     bp.identity_tags = box.querySelector("#td_bp_id").value.trim(); bp.negative_locks = box.querySelector("#td_bp_neg").value.trim();
     bp.keep_when_nude = box.querySelector("#td_bp_nude").value.trim(); bp.char_lora.civitai_air = box.querySelector("#td_bp_air").value.trim();
     bp.char_lora.strength = Number(box.querySelector("#td_bp_lora_w").value || 0.8);
-    try { bp.outfits = JSON.parse(box.querySelector("#td_bp_outfits").value); } catch { /* keep prior */ }
+    const outEl = box.querySelector("#td_bp_outfits"), errEl = box.querySelector("#td_bp_outfits_err");
+    try {
+      const parsed = JSON.parse(outEl.value);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(tr().jsonObjErr);
+      bp.outfits = parsed;
+      outEl.removeAttribute("aria-invalid"); outEl.removeAttribute("aria-describedby");
+      if (errEl) errEl.textContent = "";
+    } catch (err) {
+      outEl.setAttribute("aria-invalid", "true"); outEl.setAttribute("aria-describedby", "td_bp_outfits_err");
+      if (errEl) errEl.textContent = `${tr().outfitsErr}: ${err.message || err}`;
+    }
     ctx().saveSettingsDebounced();
   };
   ["#td_bp_id", "#td_bp_neg", "#td_bp_nude", "#td_bp_outfits", "#td_bp_air", "#td_bp_lora_w"].forEach((sel) => box.querySelector(sel)?.addEventListener("change", saveBp));
 }
 
-function mountSettingsPanel() {
+function mountSettingsPanel({ restoreFocusId = null, wasOpen = false } = {}) {
   const host = document.getElementById("extensions_settings2") || document.getElementById("extensions_settings");
   if (!host) return;
   document.getElementById("tavern_director_drawer")?.remove();
@@ -332,42 +359,63 @@ function mountSettingsPanel() {
   wrap.id = "tavern_director_drawer"; wrap.className = "inline-drawer";
   wrap.innerHTML = `<div class="inline-drawer-toggle inline-drawer-header"><b>🎬 Tavern Director (ComfyUI Socket)</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>
     <div class="inline-drawer-content tavern-director-panel">
-      <div class="td-row"><button type="button" class="menu_button" id="td_btn_oneclick">${t.bind}</button><span id="td_status_badge" class="td-badge">${t.pending}</span>
-        <select id="td_mode" class="text_pole"><option value="local" ${s.mode === "local" ? "selected" : ""}>${t.localMode}</option><option value="cloud" ${s.mode === "cloud" ? "selected" : ""}>${t.cloudMode}</option></select>
-        <select id="td_lang" class="text_pole" style="width:78px"><option value="auto" ${s.lang === "auto" ? "selected" : ""}>🌐 Auto</option><option value="zh" ${s.lang === "zh" ? "selected" : ""}>中文</option><option value="en" ${s.lang === "en" ? "selected" : ""}>EN</option></select></div>
-      <div class="td-row"><label>${t.localUrl}</label><input id="td_local_url" class="text_pole td-grow" value="${esc(s.local_url)}" /><input id="td_local_tok" class="text_pole" style="width:105px" placeholder="LAN Token" value="${esc(s.local_token)}" /></div>
-      <div class="td-row"><label>${t.cloudUrl}</label><input id="td_cloud_url" class="text_pole td-grow" placeholder="https://worker.example.com" value="${esc(s.cloud_url)}" /><input id="td_cloud_tok" class="text_pole" style="width:105px" placeholder="Worker Token" value="${esc(s.cloud_token)}" /></div>
-      <div class="td-row"><label>${t.presets}</label><select id="td_sfw_preset" class="text_pole td-grow"><option value="${esc(s.sfw_preset)}">${esc(s.sfw_preset)}</option></select><select id="td_nsfw_preset" class="text_pole td-grow"><option value="${esc(s.nsfw_preset)}">${esc(s.nsfw_preset || t.noSwitch)}</option></select></div>
+      <div class="td-row"><button type="button" class="menu_button" id="td_btn_oneclick">${t.bind}</button><span id="td_status_badge" class="td-badge" role="status" aria-live="polite" aria-atomic="true">${t.pending}</span>
+        <select id="td_mode" class="text_pole" aria-label="${t.mode}"><option value="local" ${s.mode === "local" ? "selected" : ""}>${t.localMode}</option><option value="cloud" ${s.mode === "cloud" ? "selected" : ""}>${t.cloudMode}</option></select>
+        <select id="td_lang" class="text_pole" style="width:78px" aria-label="${t.lang}"><option value="auto" ${s.lang === "auto" ? "selected" : ""}>🌐 Auto</option><option value="zh" ${s.lang === "zh" ? "selected" : ""}>中文</option><option value="en" ${s.lang === "en" ? "selected" : ""}>EN</option></select></div>
+      <div class="td-row"><label for="td_local_url">${t.localUrl}</label><input id="td_local_url" class="text_pole td-grow" value="${esc(s.local_url)}" /><input id="td_local_tok" class="text_pole" style="width:105px" aria-label="LAN Token" placeholder="LAN Token" value="${esc(s.local_token)}" /></div>
+      <div class="td-row"><label for="td_cloud_url">${t.cloudUrl}</label><input id="td_cloud_url" class="text_pole td-grow" placeholder="https://worker.example.com" value="${esc(s.cloud_url)}" /><input id="td_cloud_tok" class="text_pole" style="width:105px" aria-label="Worker Token" placeholder="Worker Token" value="${esc(s.cloud_token)}" /></div>
+      <div class="td-row"><label>${t.presets}</label><select id="td_sfw_preset" class="text_pole td-grow" aria-label="${t.sfwPre}"><option value="${esc(s.sfw_preset)}">${esc(s.sfw_preset)}</option></select><select id="td_nsfw_preset" class="text_pole td-grow" aria-label="${t.nsfwPre}"><option value="${esc(s.nsfw_preset)}">${esc(s.nsfw_preset || t.noSwitch)}</option></select></div>
       <div class="td-row"><label>${t.modelOv}</label><div id="td_sfw_model_combo" class="td-grow"></div><div id="td_nsfw_model_combo" class="td-grow"></div></div>
-      <div class="td-row"><label>${t.resLabel}</label><select id="td_res_mode" class="text_pole"><option value="preset" ${s.resolution_mode === "preset" ? "selected" : ""}>${t.resPreset}</option><option value="st_override" ${s.resolution_mode === "st_override" ? "selected" : ""}>${t.resSt}</option><option value="landscape" ${s.resolution_mode === "landscape" ? "selected" : ""}>${t.resLand}</option></select><input id="td_base_pre" class="text_pole td-grow" placeholder="${t.prePh}" value="${esc(s.base_prefix)}"/><input id="td_base_neg" class="text_pole td-grow" placeholder="${t.negPh}" value="${esc(s.base_negative)}"/></div>
-      <div class="td-row"><label>${t.subLlm}</label><select id="td_profile" class="text_pole td-grow">${profOpts}</select><select id="td_nsfw_mode" class="text_pole"><option value="auto" ${s.nsfw_lora_mode === "auto" ? "selected" : ""}>R18: Auto</option><option value="on" ${s.nsfw_lora_mode === "on" ? "selected" : ""}>R18: On</option><option value="off" ${s.nsfw_lora_mode === "off" ? "selected" : ""}>R18: Off</option></select><input id="td_max_loras" type="number" min="0" max="5" style="width:52px" class="text_pole" title="Max Dynamic LoRAs (0-5)" value="${s.max_dynamic_loras ?? 3}"/><label style="min-width:auto"><input type="checkbox" id="td_auto_gen" ${s.auto_gen ? "checked" : ""}/>${t.autoGen}</label></div>
+      <div class="td-row"><label for="td_res_mode">${t.resLabel}</label><select id="td_res_mode" class="text_pole"><option value="preset" ${s.resolution_mode === "preset" ? "selected" : ""}>${t.resPreset}</option><option value="st_override" ${s.resolution_mode === "st_override" ? "selected" : ""}>${t.resSt}</option><option value="landscape" ${s.resolution_mode === "landscape" ? "selected" : ""}>${t.resLand}</option></select><input id="td_base_pre" class="text_pole td-grow" aria-label="${t.prePh}" placeholder="${t.prePh}" value="${esc(s.base_prefix)}"/><input id="td_base_neg" class="text_pole td-grow" aria-label="${t.negPh}" placeholder="${t.negPh}" value="${esc(s.base_negative)}"/></div>
+      <div class="td-row"><label for="td_profile">${t.subLlm}</label><select id="td_profile" class="text_pole td-grow">${profOpts}</select><select id="td_nsfw_mode" class="text_pole" aria-label="${t.nsfwMode}"><option value="auto" ${s.nsfw_lora_mode === "auto" ? "selected" : ""}>R18: Auto</option><option value="on" ${s.nsfw_lora_mode === "on" ? "selected" : ""}>R18: On</option><option value="off" ${s.nsfw_lora_mode === "off" ? "selected" : ""}>R18: Off</option></select><input id="td_max_loras" type="number" min="0" max="5" style="width:52px" class="text_pole" title="Max Dynamic LoRAs (0-5)" value="${s.max_dynamic_loras ?? 3}"/><label style="min-width:auto"><input type="checkbox" id="td_auto_gen" ${s.auto_gen ? "checked" : ""}/>${t.autoGen}</label></div>
       <div id="td_char_box" class="td-card-box"></div>
-      <div class="td-lora-box"><div class="td-row"><strong>${t.pool}</strong><button type="button" class="td-btn-xs" id="td_add_rule">${t.addRule}</button><button type="button" class="td-btn-xs" id="td_export_json">${t.exp}</button><button type="button" class="td-btn-xs" id="td_import_json">${t.imp}</button><input type="file" id="td_import_file" accept=".json" style="display:none"/></div><div id="td_rules_list"></div></div>
+      <div class="td-lora-box"><div class="td-row"><strong>${t.pool}</strong><button type="button" class="td-btn-xs" id="td_add_rule">${t.addRule}</button><button type="button" class="td-btn-xs" id="td_export_json">${t.exp}</button><button type="button" class="td-btn-xs" id="td_import_json">${t.imp}</button><input type="file" id="td_import_file" accept=".json" style="display:none"/></div><div id="td_import_err" class="td-field-err" role="alert"></div><div id="td_rules_list"></div></div>
+      <div id="td_live_status" class="td-sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
     </div>`;
   host.appendChild(wrap);
   wrap.querySelector("#td_btn_oneclick").addEventListener("click", () => oneClickBindAndSync({ quiet: false }).catch((e) => globalThis.toastr?.error(e.message)));
-  wrap.querySelector("#td_lang").addEventListener("change", (ev) => { s.lang = ev.target.value; ctx().saveSettingsDebounced(); mountSettingsPanel(); syncAllVisibleStrips(); });
+  wrap.querySelector("#td_lang").addEventListener("change", (ev) => {
+    s.lang = ev.target.value; ctx().saveSettingsDebounced();
+    const content = wrap.querySelector(".inline-drawer-content");
+    const open = Boolean(content && (content.classList.contains("open") || content.style?.display === "block" || (typeof getComputedStyle === "function" && typeof Element !== "undefined" && content instanceof Element && getComputedStyle(content).display !== "none")));
+    mountSettingsPanel({ restoreFocusId: "td_lang", wasOpen: open });
+    syncAllVisibleStrips();
+  });
   wrap.querySelector("#td_add_rule").addEventListener("click", () => { s.lora_rules.push({ id: `r_${Date.now().toString(36)}`, enabled: true, name: "", keywords: "", mutex_group: "", nsfw: false, strength: 0.75, triggers: "", civitai_air: "" }); ctx().saveSettingsDebounced(); renderLoraRules(); });
   wrap.querySelector("#td_export_json").addEventListener("click", () => {
     const blob = new Blob([JSON.stringify({ blueprints: s.blueprints, lora_rules: s.lora_rules }, null, 2)], { type: "application/json" });
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "tavern-director-config.json" }); a.click(); URL.revokeObjectURL(a.href);
   });
-  const fileIn = wrap.querySelector("#td_import_file");
+  const fileIn = wrap.querySelector("#td_import_file"), importErr = wrap.querySelector("#td_import_err");
   wrap.querySelector("#td_import_json").addEventListener("click", () => fileIn.click());
   fileIn.addEventListener("change", async () => {
     if (!fileIn.files?.[0]) return;
-    const data = JSON.parse(await fileIn.files[0].text());
-    if (data.blueprints) Object.assign(s.blueprints, data.blueprints);
-    if (Array.isArray(data.lora_rules)) s.lora_rules = data.lora_rules;
-    ctx().saveSettingsDebounced(); renderCharacterForm(); renderLoraRules();
+    try {
+      const data = JSON.parse(await fileIn.files[0].text());
+      if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(tr().jsonObjErr);
+      if (data.blueprints && typeof data.blueprints === "object" && !Array.isArray(data.blueprints)) Object.assign(s.blueprints, data.blueprints);
+      if (Array.isArray(data.lora_rules)) s.lora_rules = data.lora_rules;
+      if (importErr) importErr.textContent = "";
+      ctx().saveSettingsDebounced(); renderCharacterForm(); renderLoraRules();
+    } catch (err) {
+      const msg = `${tr().importErr}: ${err.message || err}`;
+      if (importErr) importErr.textContent = msg;
+      globalThis.toastr?.error(msg, "TavernDirector");
+    } finally { fileIn.value = ""; }
   });
   const bind = (id, key, bool = false) => wrap.querySelector(id)?.addEventListener("change", (ev) => { s[key] = bool ? ev.target.checked : ev.target.value.trim(); ctx().saveSettingsDebounced(); });
   bind("#td_mode", "mode"); bind("#td_local_url", "local_url"); bind("#td_local_tok", "local_token"); bind("#td_cloud_url", "cloud_url"); bind("#td_cloud_tok", "cloud_token");
   bind("#td_sfw_preset", "sfw_preset"); bind("#td_nsfw_preset", "nsfw_preset"); bind("#td_res_mode", "resolution_mode"); bind("#td_base_pre", "base_prefix"); bind("#td_base_neg", "base_negative"); bind("#td_max_loras", "max_dynamic_loras"); bind("#td_profile", "director_profile_id"); bind("#td_nsfw_mode", "nsfw_lora_mode"); bind("#td_auto_gen", "auto_gen", true);
   const fmtMod = (m) => !m.rawName ? "" : (m.triggers === "ckpt" || m.triggers === "unet" ? `${m.triggers}:${m.rawName}` : m.rawName);
-  mountLoraCombobox(wrap.querySelector("#td_sfw_model_combo"), () => modelCatalog, s.sfw_model || "", (m) => { s.sfw_model = fmtMod(m); ctx().saveSettingsDebounced(); }, t.modelPh);
-  mountLoraCombobox(wrap.querySelector("#td_nsfw_model_combo"), () => modelCatalog, s.nsfw_model || "", (m) => { s.nsfw_model = fmtMod(m); ctx().saveSettingsDebounced(); }, t.modelPh);
+  mountLoraCombobox(wrap.querySelector("#td_sfw_model_combo"), () => modelCatalog, s.sfw_model || "", (m) => { s.sfw_model = fmtMod(m); ctx().saveSettingsDebounced(); }, t.modelPh, t.sfwMod);
+  mountLoraCombobox(wrap.querySelector("#td_nsfw_model_combo"), () => modelCatalog, s.nsfw_model || "", (m) => { s.nsfw_model = fmtMod(m); ctx().saveSettingsDebounced(); }, t.modelPh, t.nsfwMod);
   renderCharacterForm(); renderLoraRules();
+  if (wasOpen) {
+    const content = wrap.querySelector(".inline-drawer-content"), icon = wrap.querySelector(".inline-drawer-icon");
+    content?.classList.add("open"); if (content?.style) content.style.display = "block";
+    icon?.classList.remove("down", "fa-circle-chevron-down"); icon?.classList.add("up", "fa-circle-chevron-up");
+  }
+  if (restoreFocusId) wrap.querySelector(`#${restoreFocusId}`)?.focus?.({ preventScroll: true });
 }
 
 function initExtension() {
@@ -385,7 +433,7 @@ function initExtension() {
     if (!mes) return;
     const act = actBtn.dataset.tdAct;
     if (act === "reroll") generateForMessage(mesId, structuredClone(mes.extra.tavern_director_state));
-    else if (act === "toggle-edit") strip.querySelector(".td-strip-editor")?.classList.toggle("open");
+    else if (act === "toggle-edit") actBtn.setAttribute("aria-expanded", String(strip.querySelector(".td-strip-editor")?.classList.toggle("open") === true));
     else if (act === "pin-ref") pinMessageMediaAsRef(mesId).catch((e) => globalThis.toastr?.error(e.message));
     else if (act === "set-bg") { const media = mes.extra?.media || []; setAsChatBackground((media[mes.extra.media_index ?? (media.length - 1)] || media[0])?.url); }
     else if (act === "apply-edit") {

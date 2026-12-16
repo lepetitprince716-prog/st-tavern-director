@@ -136,6 +136,9 @@ export const UI_I18N = {
     kwPh: "触发关键词", mxPh: "互斥组", sceneBg: "空镜场景", defExpr: "默认", noLora: "无额外LoRA",
     reroll: "🔄 重画", edit: "✏️ 修正衣/情", pin: "📌 钉为参考脸", setBg: "🖼️ 设为背景",
     outfitSt: "服装/状态", exprAct: "表情/动作", apply: "✅ 应用并重画", genTip: "TavernDirector 一键出图",
+    mode: "运行模式", lang: "界面语言", sfwPre: "日常预设", nsfwPre: "成人预设", sfwMod: "日常底模", nsfwMod: "成人底模", nsfwMode: "R18 LoRA 模式", strength: "强度",
+    ruleOn: "启用此规则", ruleLora: "LoRA", del: "删除此规则", edPreset: "预设", edOutfit: "服装", edState: "状态", edRating: "分级", edExpr: "表情", edAct: "动作",
+    genStart: "正在生成图像…", genDone: "图像生成完成", genFail: "图像生成失败", outfitsErr: "服装 JSON 格式错误", importErr: "配置导入失败", jsonObjErr: "需要 JSON 对象",
   },
   en: {
     bind: "⚡ One-Click Bind & Sync LoRAs", pending: "⚪ Unchecked", ok: "🟢 Connected", off: "⚪ Disconnected",
@@ -150,5 +153,8 @@ export const UI_I18N = {
     kwPh: "Keywords", mxPh: "Mutex", sceneBg: "Scene BG", defExpr: "default", noLora: "no extra LoRA",
     reroll: "🔄 Reroll", edit: "✏️ Edit Outfit/Mood", pin: "📌 Pin Face Ref", setBg: "🖼️ Set Chat BG",
     outfitSt: "Outfit/State", exprAct: "Mood/Action", apply: "✅ Apply & Reroll", genTip: "TavernDirector Generate",
+    mode: "Mode", lang: "Language", sfwPre: "SFW preset", nsfwPre: "NSFW preset", sfwMod: "SFW model", nsfwMod: "NSFW model", nsfwMode: "R18 LoRA mode", strength: "Strength",
+    ruleOn: "Rule enabled", ruleLora: "LoRA", del: "Delete rule", edPreset: "Preset", edOutfit: "Outfit", edState: "State", edRating: "Rating", edExpr: "Mood", edAct: "Action",
+    genStart: "Generating image…", genDone: "Image generated", genFail: "Image generation failed", outfitsErr: "Invalid outfits JSON", importErr: "Config import failed", jsonObjErr: "Expected a JSON object",
   },
 };

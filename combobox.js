@@ -14,33 +14,58 @@ export function filterLoraCatalog(entries, query, limit = 50) {
   return out;
 }
 
-export function mountLoraCombobox(container, getCatalog, initialValue, onSelect, placeholder = "Search LoRA (folder / trigger)...") {
+let comboSeq = 0;
+export function mountLoraCombobox(container, getCatalog, initialValue, onSelect, placeholder = "Search LoRA (folder / trigger)...", label = placeholder) {
+  const uid = `td-combo-${++comboSeq}`, attr = (v) => v.replace(/"/g, "&quot;");
   container.classList.add("td-combobox");
-  container.innerHTML = `<input type="search" class="text_pole" placeholder="${placeholder.replace(/"/g, "&quot;")}" /><div class="td-combo-list"></div>`;
+  container.innerHTML = `<input type="search" class="text_pole" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${uid}" aria-label="${attr(label)}" placeholder="${attr(placeholder)}" /><div class="td-combo-list" id="${uid}" role="listbox" aria-label="${attr(label)}"></div>`;
   const input = container.querySelector("input"), listEl = container.querySelector(".td-combo-list");
   input.value = initialValue || "";
-  let timer = null;
+  let timer = null, matches = [], active = -1;
+  const setActive = (i) => {
+    listEl.children[active]?.setAttribute("aria-selected", "false");
+    active = i;
+    const row = listEl.children[i];
+    row?.setAttribute("aria-selected", "true");
+    row?.scrollIntoView?.({ block: "nearest" });
+    if (row) input.setAttribute("aria-activedescendant", row.id); else input.removeAttribute("aria-activedescendant");
+  };
+  const setOpen = (open) => {
+    listEl.classList.toggle("open", open);
+    input.setAttribute("aria-expanded", String(open));
+    if (!open) setActive(-1);
+  };
+  const choose = (m) => { input.value = m.rawName; setOpen(false); onSelect(m); };
   const render = () => {
-    const matches = filterLoraCatalog(getCatalog(), input.value, 50);
+    matches = filterLoraCatalog(getCatalog(), input.value, 50);
     listEl.innerHTML = "";
-    for (const m of matches) {
+    active = -1;
+    input.removeAttribute("aria-activedescendant");
+    matches.forEach((m, i) => {
       const row = document.createElement("div");
       row.className = "td-combo-item";
+      row.id = `${uid}-${i}`;
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", "false");
       row.textContent = m.displayName;
       if (m.triggers) row.insertAdjacentHTML("beforeend", `<span class="td-combo-trig">⚡ ${m.triggers.replace(/</g, "&lt;")}</span>`);
-      row.addEventListener("mousedown", (ev) => {
-        ev.preventDefault();
-        input.value = m.rawName;
-        listEl.classList.remove("open");
-        onSelect(m);
-      });
+      row.addEventListener("mousedown", (ev) => { ev.preventDefault(); choose(m); });
       listEl.appendChild(row);
-    }
-    listEl.classList.toggle("open", matches.length > 0 && document.activeElement === input);
+    });
+    setOpen(matches.length > 0 && document.activeElement === input);
   };
   input.addEventListener("focus", render);
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 120); });
+  input.addEventListener("keydown", (ev) => {
+    const open = listEl.classList.contains("open");
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      if (!open) render();
+      if (matches.length) setActive(Math.max(0, Math.min(matches.length - 1, active + (ev.key === "ArrowDown" ? 1 : -1))));
+    } else if (ev.key === "Enter" && open && active >= 0) { ev.preventDefault(); choose(matches[active]); }
+    else if (ev.key === "Escape" && open) { ev.preventDefault(); ev.stopPropagation(); setOpen(false); }
+  });
   input.addEventListener("change", () => onSelect({ rawName: input.value.trim(), triggers: "" }));
-  input.addEventListener("blur", () => setTimeout(() => listEl.classList.remove("open"), 150));
+  input.addEventListener("blur", () => setTimeout(() => setOpen(false), 150));
   return { getValue: () => input.value.trim(), setValue: (v) => { input.value = v || ""; } };
 }
